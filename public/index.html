@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Truco Multiplayer 3v3 - Hexagonal</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+            overflow: hidden;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            max-width: 1600px;
+            width: 100%;
+            padding: 20px;
+            max-height: 98vh;
+            overflow-y: auto;
+        }
+
+        /* ========== LOBBY STYLES ========== */
+        .lobby-screen, .game-screen {
+            display: none;
+        }
+
+        .lobby-screen.active, .game-screen.active {
+            display: block;
+        }
+
+        h1 {
+            color: #1e3c72;
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 2em;
+        }
+
+        .lobby-content {
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+            color: #333;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            font-size: 1.1em;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            transition: border-color 0.3s;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #1e3c72;
+        }
+
+        button {
+            padding: 12px 30px;
+            font-size: 1.1em;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            width: 100%;
+            margin-bottom: 10px;
+        }
+
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.3);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary { background: #3498db; color: white; }
+        .btn-success { background: #27ae60; color: white; }
+        .btn-danger { background: #e74c3c; color: white; }
+        .btn-warning { background: #f39c12; color: white; }
+
+        .game-id-display {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .game-id-code {
+            font-size: 2em;
+            font-weight: bold;
+            color: #e74c3c;
+            letter-spacing: 3px;
+            padding: 10px;
+            background: white;
+            border-radius: 8px;
+            display: inline-block;
+            margin: 10px 0;
+        }
+
+        .players-list {
+            margin: 20px 0;
+        }
+
+        .team-section {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 10px;
+        }
+
+        .team-section h3 {
+            color: #1e3c72;
+            margin-bottom: 10px;
+        }
+
+        .team-section.team2 h3 {
+            color: #e74c3c;
+        }
+
+        .player-item {
+            padding: 10px;
+            background: white;
+            border-radius: 5px;
+            margin: 5px 0;
+            border-left: 4px solid #27ae60;
+        }
+
+        /* ========== GAME SCREEN STYLES ========== */
+        .game-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .scoreboard {
+            display: flex;
+            gap: 20px;
+        }
+
+        .team-score {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 30px;
+            border-radius: 12px;
+            text-align: center;
+            min-width: 120px;
+        }
+
+        .team-score.team2 {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+
+        .team-score h3 {
+            font-size: 1em;
+            margin-bottom: 5px;
+        }
+
+        .score {
+            font-size: 2.5em;
+            font-weight: bold;
+        }
+
+        .game-info-box {
+            background: #f8f9fa;
+            padding: 15px 25px;
+            border-radius: 12px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .info-item {
+            text-align: center;
+        }
+
+        .info-label {
+            font-size: 0.85em;
+            color: #666;
+            margin-bottom: 3px;
+        }
+
+        .info-value {
+            font-size: 1.3em;
+            font-weight: bold;
+            color: #1e3c72;
+        }
+
+        .info-value.hand-value {
+            color: #e74c3c;
+            font-size: 1.8em;
+        }
+
+        /* ========== HEXAGONAL TABLE ========== */
+        .hex-table {
+            background: #1a5f3a;
+            background: radial-gradient(ellipse at center, #2d7a4f 0%, #1a5f3a 100%);
+            border-radius: 50%;
+            width: 100%;
+            max-width: 900px;
+            aspect-ratio: 1;
+            margin: 20px auto;
+            position: relative;
+            box-shadow: inset 0 0 100px rgba(0,0,0,0.3), 0 10px 40px rgba(0,0,0,0.4);
+            border: 8px solid #0d3d25;
+        }
+
+        /* Manilha Display */
+        .manilha-display {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+
+        .manilha-label {
+            font-size: 0.85em;
+            font-weight: bold;
+            color: #666;
+            margin-bottom: 8px;
+            text-align: center;
+        }
+
+        .manilha-card {
+            width: 60px;
+            height: 85px;
+            background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.8em;
+            font-weight: bold;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.3);
+            border: 2px solid #daa520;
+        }
+
+        /* Center Play Area */
+        .center-area {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 50%;
+            height: 50%;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 15px;
+            padding: 20px;
+        }
+
+        .played-card-wrapper {
+            text-align: center;
+        }
+
+        .played-card-name {
+            color: white;
+            font-size: 0.75em;
+            font-weight: bold;
+            margin-bottom: 5px;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+        }
+
+        /* Player Positions - Hexagonal Layout */
+        .player-position {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Position calculations for hexagon */
+        .player-position.pos-0 { /* Bottom */
+            bottom: -60px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        .player-position.pos-1 { /* Bottom Left */
+            bottom: 15%;
+            left: -50px;
+        }
+
+        .player-position.pos-2 { /* Top Left */
+            top: 15%;
+            left: -50px;
+        }
+
+        .player-position.pos-3 { /* Top */
+            top: -60px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        .player-position.pos-4 { /* Top Right */
+            top: 15%;
+            right: -50px;
+        }
+
+        .player-position.pos-5 { /* Bottom Right */
+            bottom: 15%;
+            right: -50px;
+        }
+
+        .player-name-tag {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.95em;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+            white-space: nowrap;
+            border: 2px solid #ddd;
+        }
+
+        .player-name-tag.team1 {
+            border-color: #667eea;
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.2), rgba(255, 255, 255, 0.95));
+        }
+
+        .player-name-tag.team2 {
+            border-color: #f5576c;
+            background: linear-gradient(135deg, rgba(245, 87, 108, 0.2), rgba(255, 255, 255, 0.95));
+        }
+
+        .player-name-tag.current-turn {
+            animation: pulse 1.5s infinite;
+            border-width: 3px;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); box-shadow: 0 3px 10px rgba(0,0,0,0.3); }
+            50% { transform: scale(1.08); box-shadow: 0 5px 20px rgba(255, 215, 0, 0.6); }
+        }
+
+        .player-cards-area {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+        }
+
+        /* Card Styles */
+        .card {
+            width: 70px;
+            height: 100px;
+            background: white;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.3em;
+            font-weight: bold;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            position: relative;
+            border: 2px solid #ddd;
+        }
+
+        .card:hover:not(.hidden):not(.played) {
+            transform: translateY(-8px) scale(1.05);
+            box-shadow: 0 8px 16px rgba(0,0,0,0.4);
+        }
+
+        .card.red {
+            color: #e74c3c;
+        }
+
+        .card.black {
+            color: #2c3e50;
+        }
+
+        .card .suit {
+            font-size: 1.8em;
+        }
+
+        .card.hidden {
+            background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+            color: white;
+            cursor: default;
+            font-size: 2.5em;
+        }
+
+        .card.hidden:hover {
+            transform: none;
+        }
+
+        .card.manilha {
+            background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);
+            border-color: #daa520;
+            box-shadow: 0 4px 12px rgba(255, 215, 0, 0.5);
+        }
+
+        .card.played {
+            cursor: default;
+        }
+
+        .card.disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .card.disabled:hover {
+            transform: none;
+        }
+
+        /* My Hand Area */
+        .my-hand-area {
+            margin-top: 20px;
+            text-align: center;
+        }
+
+        .my-hand-label {
+            font-size: 1.1em;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 15px;
+        }
+
+        .my-hand-cards {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .my-hand-cards .card {
+            width: 85px;
+            height: 120px;
+            font-size: 1.5em;
+        }
+
+        .my-hand-cards .card .suit {
+            font-size: 2.2em;
+        }
+
+        /* Actions Area */
+        .actions-area {
+            margin-top: 20px;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .actions-area button {
+            width: auto;
+            min-width: 150px;
+            padding: 15px 30px;
+            font-size: 1.2em;
+        }
+
+        .message {
+            text-align: center;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 10px;
+            font-weight: bold;
+            font-size: 1.1em;
+        }
+
+        .message.info {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .message.warning {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .message.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .round-result {
+            color: white;
+            font-size: 1.5em;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            text-align: center;
+            padding: 20px;
+        }
+
+        /* Hide/Show Card Button */
+        .card-play-button {
+            position: absolute;
+            bottom: -35px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #e74c3c;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.75em;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            display: none;
+        }
+
+        .card:hover .card-play-button {
+            display: block;
+        }
+
+        .card-play-button:hover {
+            background: #c0392b;
+        }
+
+        /* Responsive */
+        @media (max-width: 1200px) {
+            .hex-table {
+                max-width: 700px;
+            }
+
+            .player-position.pos-0, .player-position.pos-3 {
+                transform: translateX(-50%) scale(0.9);
+            }
+
+            .card {
+                width: 60px;
+                height: 85px;
+                font-size: 1.1em;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 10px;
+            }
+
+            h1 {
+                font-size: 1.5em;
+            }
+
+            .hex-table {
+                max-width: 500px;
+            }
+
+            .player-position {
+                transform: scale(0.8);
+            }
+
+            .card {
+                width: 50px;
+                height: 70px;
+                font-size: 0.9em;
+            }
+
+            .my-hand-cards .card {
+                width: 65px;
+                height: 90px;
+            }
+
+            .manilha-display {
+                top: 10px;
+                right: 10px;
+                padding: 10px;
+            }
+
+            .manilha-card {
+                width: 45px;
+                height: 65px;
+                font-size: 1.3em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Tela de Lobby -->
+        <div class="lobby-screen active">
+            <h1>🃏 Truco Multiplayer 3v3 🃏</h1>
+            
+            <div class="lobby-content">
+                <div class="input-group">
+                    <label for="playerName">Seu Nome:</label>
+                    <input type="text" id="playerName" placeholder="Digite seu nome" maxlength="20">
+                </div>
+
+                <button class="btn-primary" onclick="createGame()">Criar Novo Jogo</button>
+                
+                <div style="text-align: center; margin: 20px 0; color: #666;">OU</div>
+                
+                <div class="input-group">
+                    <label for="gameIdInput">Código do Jogo:</label>
+                    <input type="text" id="gameIdInput" placeholder="Digite o código" maxlength="10" style="text-transform: uppercase;">
+                </div>
+                
+                <button class="btn-success" onclick="joinGame()">Entrar no Jogo</button>
+
+                <div id="gameIdDisplay" class="game-id-display" style="display: none;">
+                    <h3>Compartilhe este código com seus amigos:</h3>
+                    <div class="game-id-code" id="gameCode"></div>
+                    <p style="color: #666; margin-top: 10px;">Aguardando jogadores...</p>
+                </div>
+
+                <div id="playersList" class="players-list" style="display: none;">
+                    <div class="team-section">
+                        <h3>Time 1 (Azul)</h3>
+                        <div id="team1Players"></div>
+                    </div>
+                    <div class="team-section team2">
+                        <h3>Time 2 (Vermelho)</h3>
+                        <div id="team2Players"></div>
+                    </div>
+                </div>
+
+                <button id="startBtn" class="btn-warning" onclick="startGame()" style="display: none;" disabled>
+                    Iniciar Jogo (aguardando 6 jogadores)
+                </button>
+            </div>
+        </div>
+
+        <!-- Tela do Jogo -->
+        <div class="game-screen">
+            <div class="game-header">
+                <h1>🃏 Truco 3v3 🃏</h1>
+                
+                <div class="scoreboard">
+                    <div class="team-score team1">
+                        <h3>Time 1</h3>
+                        <div class="score" id="score1">0</div>
+                    </div>
+                    <div class="team-score team2">
+                        <h3>Time 2</h3>
+                        <div class="score" id="score2">0</div>
+                    </div>
+                </div>
+
+                <div class="game-info-box">
+                    <div class="info-item">
+                        <div class="info-label">Rodada</div>
+                        <div class="info-value"><span id="roundNumber">1</span>/3</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-label">Vale</div>
+                        <div class="info-value hand-value" id="handValue">3</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="messageArea"></div>
+
+            <div class="hex-table">
+                <!-- Manilha Display -->
+                <div class="manilha-display">
+                    <div class="manilha-label">Manilha</div>
+                    <div class="manilha-card" id="manilhaCard">
+                        <div id="manilhaValue">?</div>
+                    </div>
+                </div>
+
+                <!-- Center Play Area -->
+                <div class="center-area" id="centerArea"></div>
+
+                <!-- Player Positions (6 vertices of hexagon) -->
+                <div id="playersPositions"></div>
+            </div>
+
+            <!-- My Hand -->
+            <div class="my-hand-area">
+                <div class="my-hand-label" id="myHandLabel">Suas Cartas</div>
+                <div class="my-hand-cards" id="myHandCards"></div>
+            </div>
+
+            <!-- Actions -->
+            <div class="actions-area" id="actionsArea"></div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        let currentGameId = null;
+        let gameState = null;
+        let myPlayerIndex = null;
+
+        // ==================== Socket Events ====================
+        socket.on('gameCreated', ({ gameId, playerState }) => {
+            currentGameId = gameId;
+            gameState = playerState;
+            myPlayerIndex = playerState.myIndex;
+            
+            document.getElementById('gameCode').textContent = gameId;
+            document.getElementById('gameIdDisplay').style.display = 'block';
+            document.getElementById('playersList').style.display = 'block';
+            document.getElementById('startBtn').style.display = 'block';
+            
+            updatePlayersList();
+        });
+
+        socket.on('gameJoined', ({ gameId, playerState }) => {
+            currentGameId = gameId;
+            gameState = playerState;
+            myPlayerIndex = playerState.myIndex;
+            
+            document.querySelector('.lobby-screen').classList.remove('active');
+            document.getElementById('gameIdDisplay').style.display = 'block';
+            document.getElementById('gameCode').textContent = gameId;
+            document.getElementById('playersList').style.display = 'block';
+            
+            updatePlayersList();
+        });
+
+        socket.on('playerJoined', (state) => {
+            gameState = { ...gameState, ...state };
+            updatePlayersList();
+        });
+
+        socket.on('gameReady', () => {
+            const startBtn = document.getElementById('startBtn');
+            startBtn.disabled = false;
+            startBtn.textContent = 'Iniciar Jogo';
+        });
+
+        socket.on('gameStarted', (playerState) => {
+            gameState = playerState;
+            myPlayerIndex = playerState.myIndex;
+            
+            document.querySelector('.lobby-screen').classList.remove('active');
+            document.querySelector('.game-screen').classList.add('active');
+            
+            updateGame();
+        });
+
+        socket.on('gameUpdate', (playerState) => {
+            gameState = playerState;
+            updateGame();
+        });
+
+        socket.on('playerLeft', (state) => {
+            gameState = { ...gameState, ...state };
+            updatePlayersList();
+            showMessage('Um jogador saiu do jogo', 'warning');
+        });
+
+        socket.on('error', (message) => {
+            showMessage(message, 'error');
+        });
+
+        // ==================== Lobby Functions ====================
+        function createGame() {
+            const name = document.getElementById('playerName').value.trim();
+            if (!name) {
+                alert('Digite seu nome!');
+                return;
+            }
+            socket.emit('createGame', name);
+        }
+
+        function joinGame() {
+            const name = document.getElementById('playerName').value.trim();
+            const gameId = document.getElementById('gameIdInput').value.trim().toUpperCase();
+            
+            if (!name || !gameId) {
+                alert('Digite seu nome e o código do jogo!');
+                return;
+            }
+            
+            socket.emit('joinGame', { gameId, playerName: name });
+        }
+
+        function startGame() {
+            if (currentGameId) {
+                socket.emit('startGame', currentGameId);
+            }
+        }
+
+        function updatePlayersList() {
+            if (!gameState || !gameState.players) return;
+
+            const team1Div = document.getElementById('team1Players');
+            const team2Div = document.getElementById('team2Players');
+            
+            team1Div.innerHTML = '';
+            team2Div.innerHTML = '';
+
+            gameState.players.forEach((player, index) => {
+                const playerDiv = document.createElement('div');
+                playerDiv.className = 'player-item';
+                playerDiv.textContent = player.name + (index === myPlayerIndex ? ' (Você)' : '');
+                
+                if (player.team === 0) {
+                    team1Div.appendChild(playerDiv);
+                } else {
+                    team2Div.appendChild(playerDiv);
+                }
+            });
+        }
+
+        // ==================== Game Functions ====================
+        function updateGame() {
+            if (!gameState) return;
+
+            // Update scores
+            document.getElementById('score1').textContent = gameState.scores[0];
+            document.getElementById('score2').textContent = gameState.scores[1];
+            document.getElementById('roundNumber').textContent = gameState.currentRound + 1;
+            document.getElementById('handValue').textContent = gameState.handValue;
+
+            // Update manilha
+            updateManilha();
+
+            // Update all player positions
+            updatePlayerPositions();
+
+            // Update center area (played cards)
+            updateCenterArea();
+
+            // Update my hand
+            updateMyHand();
+
+            // Update actions
+            updateActions();
+
+            // Check game over
+            if (gameState.scores[0] >= 12 || gameState.scores[1] >= 12) {
+                const winner = gameState.scores[0] >= 12 ? 1 : 2;
+                showMessage(`🏆 Time ${winner} venceu o jogo! 🏆`, 'info');
+            }
+        }
+
+        function updateManilha() {
+            if (!gameState.manilha) return;
+            
+            const manilhaCard = document.getElementById('manilhaCard');
+            manilhaCard.innerHTML = `<div style="font-size: 1.5em;">${gameState.manilha}</div>`;
+        }
+
+        function updatePlayerPositions() {
+            const positionsDiv = document.getElementById('playersPositions');
+            positionsDiv.innerHTML = '';
+
+            gameState.players.forEach((player, index) => {
+                const posDiv = document.createElement('div');
+                posDiv.className = `player-position pos-${index}`;
+
+                // Player name tag
+                const nameTag = document.createElement('div');
+                nameTag.className = `player-name-tag team${player.team + 1}`;
+                if (index === gameState.currentPlayerIndex) {
+                    nameTag.classList.add('current-turn');
+                }
+                nameTag.textContent = player.name;
+
+                // Cards area
+                const cardsArea = document.createElement('div');
+                cardsArea.className = 'player-cards-area';
+
+                if (index === myPlayerIndex) {
+                    // Don't show cards here for the current player (they're shown below)
+                } else {
+                    // Show hidden cards for other players
+                    for (let i = 0; i < player.handSize; i++) {
+                        const card = createCardElement(null, !gameState.firstRound);
+                        cardsArea.appendChild(card);
+                    }
+                }
+
+                posDiv.appendChild(nameTag);
+                posDiv.appendChild(cardsArea);
+                positionsDiv.appendChild(posDiv);
+            });
+        }
+
+        function updateCenterArea() {
+            const centerDiv = document.getElementById('centerArea');
+            centerDiv.innerHTML = '';
+
+            if (gameState.roundResults.length > 0 && gameState.playedCards.length === 0) {
+                const resultEl = document.createElement('div');
+                resultEl.className = 'round-result';
+                resultEl.textContent = gameState.roundResults[gameState.roundResults.length - 1];
+                centerDiv.appendChild(resultEl);
+            } else {
+                gameState.playedCards.forEach(pc => {
+                    const wrapper = document.createElement('div');
+                    wrapper.className = 'played-card-wrapper';
+
+                    const nameLabel = document.createElement('div');
+                    nameLabel.className = 'played-card-name';
+                    nameLabel.textContent = pc.playerName;
+
+                    const cardEl = createCardElement(pc.card, false);
+                    cardEl.classList.add('played');
+
+                    wrapper.appendChild(nameLabel);
+                    wrapper.appendChild(cardEl);
+                    centerDiv.appendChild(wrapper);
+                });
+            }
+        }
+
+        function updateMyHand() {
+            const myHandDiv = document.getElementById('myHandCards');
+            myHandDiv.innerHTML = '';
+
+            if (!gameState.myHand) return;
+
+            const isMyTurn = gameState.currentPlayerIndex === myPlayerIndex;
+            const canPlay = isMyTurn && !gameState.waitingForResponse;
+
+            const myName = gameState.players[myPlayerIndex].name;
+            document.getElementById('myHandLabel').textContent = `${myName} - Suas Cartas (Time ${gameState.myTeam + 1})`;
+
+            gameState.myHand.forEach((card, index) => {
+                const cardWrapper = document.createElement('div');
+                cardWrapper.style.position = 'relative';
+
+                const cardEl = createCardElement(card, false);
+                
+                if (canPlay) {
+                    // Add play button for hidden option
+                    const playBtn = document.createElement('button');
+                    playBtn.className = 'card-play-button';
+                    playBtn.textContent = 'Jogar Escondida';
+                    playBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        playCard(index, true);
+                    };
+                    cardEl.appendChild(playBtn);
+
+                    // Click card to play it face-up
+                    cardEl.onclick = () => playCard(index, false);
+                } else {
+                    cardEl.classList.add('disabled');
+                }
+                
+                cardWrapper.appendChild(cardEl);
+                myHandDiv.appendChild(cardWrapper);
+            });
+        }
+
+        function updateActions() {
+            const actionsDiv = document.getElementById('actionsArea');
+            actionsDiv.innerHTML = '';
+
+            if (gameState.waitingForResponse) {
+                const playerTeam = gameState.players[myPlayerIndex].team;
+                
+                // Only show buttons to the team that needs to respond
+                if (playerTeam !== gameState.trucoCallerTeam) {
+                    const acceptBtn = document.createElement('button');
+                    acceptBtn.className = 'btn-success';
+                    acceptBtn.textContent = 'Aceitar Truco';
+                    acceptBtn.onclick = () => respondTruco(true);
+
+                    const foldBtn = document.createElement('button');
+                    foldBtn.className = 'btn-danger';
+                    foldBtn.textContent = 'Correr';
+                    foldBtn.onclick = () => respondTruco(false);
+
+                    actionsDiv.appendChild(acceptBtn);
+                    actionsDiv.appendChild(foldBtn);
+                }
+            } else if (gameState.currentPlayerIndex === myPlayerIndex && gameState.handValue < 12) {
+                const trucoBtn = document.createElement('button');
+                trucoBtn.className = 'btn-warning';
+                trucoBtn.textContent = gameState.handValue === 3 ? 'TRUCO!' : 
+                                      (gameState.handValue === 6 ? 'SEIS!' : 'NOVE!');
+                trucoBtn.onclick = () => callTruco();
+                actionsDiv.appendChild(trucoBtn);
+            }
+        }
+
+        function createCardElement(card, hidden = false) {
+            const cardEl = document.createElement('div');
+            cardEl.className = 'card';
+
+            if (hidden || !card) {
+                cardEl.classList.add('hidden');
+                cardEl.innerHTML = '🂠';
+            } else {
+                const isRed = card.suit === '♥' || card.suit === '♦';
+                cardEl.classList.add(isRed ? 'red' : 'black');
+
+                if (card.value === gameState.manilha) {
+                    cardEl.classList.add('manilha');
+                }
+
+                const valueEl = document.createElement('div');
+                valueEl.textContent = card.value;
+
+                const suitEl = document.createElement('div');
+                suitEl.className = 'suit';
+                suitEl.textContent = card.suit;
+
+                cardEl.appendChild(valueEl);
+                cardEl.appendChild(suitEl);
+            }
+
+            return cardEl;
+        }
+
+        function playCard(cardIndex, hidden = false) {
+            socket.emit('playCard', { gameId: currentGameId, cardIndex, hidden });
+        }
+
+        function callTruco() {
+            socket.emit('callTruco', currentGameId);
+        }
+
+        function respondTruco(accept) {
+            socket.emit('respondTruco', { gameId: currentGameId, accept });
+        }
+
+        function showMessage(text, type = 'info') {
+            const msgArea = document.getElementById('messageArea');
+            msgArea.innerHTML = `<div class="message ${type}">${text}</div>`;
+            setTimeout(() => {
+                msgArea.innerHTML = '';
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
